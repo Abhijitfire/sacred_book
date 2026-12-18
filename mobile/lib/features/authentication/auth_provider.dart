@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network/api_client.dart';
@@ -98,6 +99,37 @@ class AuthNotifier extends Notifier<AuthState> {
       state = state.copyWith(
         isLoading: false,
         error: detail ?? 'Unable to create account.',
+      );
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      await GoogleSignIn.instance.initialize();
+      final account = await GoogleSignIn.instance.authenticate();
+      final client = ref.read(apiClientProvider);
+      final response = await client.dio.post(
+        '/auth/google',
+        data: {
+          'email': account.email,
+          'display_name': account.displayName,
+          'provider_user_id': account.id,
+        },
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', response.data['access_token']);
+      await prefs.setString('refresh_token', response.data['refresh_token']);
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        isGuest: false,
+        email: account.email,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Google Sign-In failed: $e',
       );
     }
   }

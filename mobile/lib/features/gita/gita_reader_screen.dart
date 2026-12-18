@@ -23,6 +23,10 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
   late int _adhyaya;
   String _lang = 'en';
   double _fontScale = 1.0;
+  double _lineHeight = 1.5;
+  double _audioSpeed = 1.0;
+  String _sleepTimer = 'Off';
+  Map<String, int> _highlights = {};
   late Future<List<GitaShloka>> _shlokasFuture;
   final ScrollController _scrollController = ScrollController();
   bool _isAdvancing = false;
@@ -34,7 +38,25 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
     super.initState();
     _adhyaya = widget.initialAdhyaya;
     _loadAdhyaya();
+    _loadInitialPrefs();
     _scrollController.addListener(_onScroll);
+  }
+
+  Future<void> _loadInitialPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedLang = prefs.getString('preferred_language');
+    final rawHighlights = prefs.getString('local_highlights');
+    final loadedHighlights = rawHighlights != null
+        ? (jsonDecode(rawHighlights) as Map<String, dynamic>)
+            .map((k, v) => MapEntry(k, v as int))
+        : <String, int>{};
+    if (mounted) {
+      setState(() {
+        if (savedLang != null && savedLang.isNotEmpty) _lang = savedLang;
+        _highlights = loadedHighlights;
+        _loadAdhyaya();
+      });
+    }
   }
 
   @override
@@ -78,6 +100,170 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
     _shlokasFuture = ref
         .read(scriptureRepositoryProvider)
         .getGitaShlokas(_adhyaya, lang: _lang);
+  }
+
+  Future<void> _setHighlight(String ref, int colorValue) async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      if (_highlights[ref] == colorValue) {
+        _highlights.remove(ref);
+      } else {
+        _highlights[ref] = colorValue;
+      }
+    });
+    await prefs.setString('local_highlights', jsonEncode(_highlights));
+  }
+
+  void _openDisplaySettings() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Display Settings',
+                  style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Text('Font Size (${(_fontScale * 100).round()}%)'),
+              Slider(
+                min: 0.85,
+                max: 1.45,
+                value: _fontScale,
+                onChanged: (v) {
+                  setSheetState(() {});
+                  setState(() => _fontScale = v);
+                },
+              ),
+              Text('Line Spacing (${_lineHeight.toStringAsFixed(1)}x)'),
+              Slider(
+                min: 1.2,
+                max: 2.0,
+                value: _lineHeight,
+                onChanged: (v) {
+                  setSheetState(() {});
+                  setState(() => _lineHeight = v);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openAudioControls() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Audio & Sleep Timer',
+                  style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: [0.75, 1.0, 1.25, 1.5]
+                    .map((s) => ChoiceChip(
+                          label: Text('${s}x'),
+                          selected: _audioSpeed == s,
+                          onSelected: (_) {
+                            setSheetState(() {});
+                            setState(() => _audioSpeed = s);
+                          },
+                        ))
+                    .toList(),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: ['Off', '15 min', '30 min', 'End of Adhyaya']
+                    .map((t) => ChoiceChip(
+                          label: Text(t),
+                          selected: _sleepTimer == t,
+                          onSelected: (_) {
+                            setSheetState(() {});
+                            setState(() => _sleepTimer = t);
+                          },
+                        ))
+                    .toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openVerseActions(GitaShloka s) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.canonicalRef,
+                style: Theme.of(ctx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                for (final c in const [0xFFFFF3CD, 0xFFD1E7DD, 0xFFCFE2FF, 0xFFF8D7DA])
+                  GestureDetector(
+                    onTap: () {
+                      _setHighlight(s.canonicalRef, c);
+                      Navigator.pop(ctx);
+                    },
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: Color(c),
+                      child: _highlights[s.canonicalRef] == c
+                          ? const Icon(Icons.check, size: 16, color: Colors.black87)
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.bookmark_border),
+              title: const Text('Bookmark'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveBookmark(s);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_note),
+              title: const Text('Add Note'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _addNoteDialog(s);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('AI Study'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openAiStudy(s);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _saveBookmark(GitaShloka shloka) async {
@@ -235,7 +421,9 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
             tooltip: 'Translation language',
             icon: const Icon(Icons.translate),
             initialValue: _lang,
-            onSelected: (val) {
+            onSelected: (val) async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('preferred_language', val);
               setState(() {
                 _lang = val;
                 _loadAdhyaya();
@@ -247,13 +435,14 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
             ],
           ),
           IconButton(
-            tooltip: 'Text size',
-            icon: const Icon(Icons.text_fields),
-            onPressed: () {
-              setState(() {
-                _fontScale = _fontScale >= 1.3 ? 1.0 : _fontScale + 0.15;
-              });
-            },
+            tooltip: 'Audio & Sleep Timer',
+            icon: const Icon(Icons.volume_up_outlined),
+            onPressed: _openAudioControls,
+          ),
+          IconButton(
+            tooltip: 'Display Settings',
+            icon: const Icon(Icons.tune),
+            onPressed: _openDisplaySettings,
           ),
           DropdownButton<int>(
             value: _adhyaya,
@@ -331,8 +520,13 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
                 );
               }
               final s = shlokas[index];
+              final highlightColor = _highlights[s.canonicalRef];
               return Card(
-                child: Padding(
+                color: highlightColor != null ? Color(highlightColor) : null,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _openVerseActions(s),
+                  child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,7 +563,7 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
                         s.translation,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                               fontSize: 16 * _fontScale,
-                              height: 1.5,
+                              height: _lineHeight,
                             ),
                       ),
                       const SizedBox(height: 12),
@@ -397,10 +591,71 @@ class _GitaReaderScreenState extends ConsumerState<GitaReaderScreen> {
                     ],
                   ),
                 ),
+                ),
               );
             },
           );
         },
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(
+                    color: SacredColors.mutedGold.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: _adhyaya > 1
+                          ? () {
+                              setState(() {
+                                _adhyaya--;
+                                _loadAdhyaya();
+                              });
+                              _scrollController.jumpTo(0);
+                            }
+                          : null,
+                    ),
+                    Text(
+                      'Adhyaya $_adhyaya',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: _adhyaya < 18
+                          ? () {
+                              setState(() {
+                                _adhyaya++;
+                                _loadAdhyaya();
+                              });
+                              _scrollController.jumpTo(0);
+                            }
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              FloatingActionButton.small(
+                heroTag: 'gita_audio_fab',
+                backgroundColor: SacredColors.deepForestGreen,
+                foregroundColor: Colors.white,
+                onPressed: _openAudioControls,
+                child: const Icon(Icons.play_arrow),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

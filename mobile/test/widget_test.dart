@@ -71,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Daily Wisdom'), findsOneWidget);
-    expect(find.text('Reading Plans'), findsOneWidget);
+    expect(find.text('Continue Reading'), findsOneWidget);
   });
 
   testWidgets('DiscoverScreen renders filters and items', (WidgetTester tester) async {

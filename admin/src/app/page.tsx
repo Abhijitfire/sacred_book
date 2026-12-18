@@ -21,6 +21,7 @@ interface AnalyticsData {
 export default function AdminDashboardPage() {
   const [section, setSection] = useState<NavSection>('dashboard');
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,12 +29,20 @@ export default function AdminDashboardPage() {
   const [hasToken, setHasToken] = useState(false);
 
   const loadAnalytics = () => {
-    apiFetch<AnalyticsData>('/admin/analytics')
-      .then((data) => {
+    setLoadingAnalytics(true);
+    Promise.all([
+      apiFetch<AnalyticsData>('/admin/analytics'),
+      new Promise((r) => setTimeout(r, 300)),
+    ])
+      .then(([data]) => {
         setAnalytics(data);
         setError(null);
+        setLoadingAnalytics(false);
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => {
+        setError(err.message);
+        setLoadingAnalytics(false);
+      });
   };
 
   useEffect(() => {
@@ -139,19 +148,19 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               label="Total Registrations"
-              value={analytics?.total_registrations ?? '—'}
+              value={loadingAnalytics ? 'Loading...' : (analytics?.total_registrations ?? '—')}
             />
             <MetricCard
               label="Verified Passages"
-              value={analytics?.total_passages ?? '—'}
+              value={loadingAnalytics ? 'Loading...' : (analytics?.total_passages ?? '—')}
             />
             <MetricCard
               label="Daily Active Users"
-              value={analytics?.daily_active_users ?? 'Unavailable'}
+              value={loadingAnalytics ? 'Loading...' : (analytics?.daily_active_users ?? 'Unavailable')}
             />
             <MetricCard
               label="Pending Reviews"
-              value={analytics?.pending_reviews ?? '—'}
+              value={loadingAnalytics ? 'Loading...' : (analytics?.pending_reviews ?? '—')}
             />
           </div>
         </div>

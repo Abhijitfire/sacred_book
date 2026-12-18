@@ -1,6 +1,7 @@
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -93,6 +94,37 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+
+    return TokenResponse(
+        access_token=create_access_token(str(user.id), role=user.role),
+        refresh_token=create_refresh_token(str(user.id)),
+    )
+
+
+class GoogleAuthRequest(BaseModel):
+    email: str
+    display_name: str | None = None
+    provider_user_id: str | None = None
+
+
+@router.post("/google", response_model=TokenResponse)
+async def google_sign_in(
+    payload: GoogleAuthRequest, db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(select(User).where(User.email == payload.email))
+    user = result.scalar_one_or_none()
+    if not user:
+        user = User(
+            email=payload.email,
+            auth_provider="google",
+            provider_user_id=payload.provider_user_id,
+            is_email_verified=True,
+        )
+        profile = UserProfile(user=user, display_name=payload.display_name)
+        db.add(user)
+        db.add(profile)
+        await db.commit()
+        await db.refresh(user)
 
     return TokenResponse(
         access_token=create_access_token(str(user.id), role=user.role),

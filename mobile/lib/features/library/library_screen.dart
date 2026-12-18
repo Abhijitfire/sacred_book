@@ -19,6 +19,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   List<Map<String, String>> _bookmarks = [];
   List<Map<String, String>> _notes = [];
   List<Map<String, String>> _history = [];
+  bool _loading = true;
 
   @override
   void initState() {
@@ -28,13 +29,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   Future<void> _loadLibrary() async {
+    if (mounted) setState(() => _loading = true);
     final auth = ref.read(authProvider);
     if (auth.isAuthenticated) {
       try {
         final client = ref.read(apiClientProvider);
-        final bmRes = await client.dio.get('/library/bookmarks');
-        final notesRes = await client.dio.get('/library/notes');
-        final histRes = await client.dio.get('/library/history');
+        final results = await Future.wait([
+          client.dio.get('/library/bookmarks'),
+          client.dio.get('/library/notes'),
+          client.dio.get('/library/history'),
+          Future.delayed(const Duration(milliseconds: 300)),
+        ]);
+        final bmRes = results[0];
+        final notesRes = results[1];
+        final histRes = results[2];
         if (mounted) {
           setState(() {
             _bookmarks = (bmRes.data as List)
@@ -55,6 +63,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                       'time': e['last_read_at']?.toString() ?? '',
                     })
                 .toList();
+            _loading = false;
           });
           return;
         }
@@ -78,6 +87,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               .map((e) => Map<String, String>.from(e as Map))
               .toList();
         }
+        _loading = false;
       });
     }
   }
@@ -102,7 +112,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           ],
         ),
       ),
-      body: TabBarView(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
         controller: _tabController,
         children: [
           _bookmarks.isEmpty

@@ -5,7 +5,7 @@ class ApiClient {
   ApiClient({String? baseUrl})
       : _dio = Dio(
           BaseOptions(
-            baseUrl: baseUrl ?? 'http://localhost:8000/api/v1',
+            baseUrl: baseUrl ?? 'https://sacred-book.vercel.app/api/v1',
             connectTimeout: const Duration(seconds: 10),
             receiveTimeout: const Duration(seconds: 15),
             headers: {'Content-Type': 'application/json'},

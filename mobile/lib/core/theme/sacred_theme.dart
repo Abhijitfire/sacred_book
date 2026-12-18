@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class SacredColors {
   SacredColors._();
@@ -38,6 +39,7 @@ class SacredTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: SacredColors.warmIvory,
+      fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
       appBarTheme: const AppBarTheme(
         backgroundColor: SacredColors.warmIvory,
         foregroundColor: SacredColors.charcoalInk,
@@ -73,6 +75,7 @@ class SacredTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: SacredColors.darkBackground,
+      fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
       appBarTheme: const AppBarTheme(
         backgroundColor: SacredColors.darkBackground,
         foregroundColor: SacredColors.darkText,

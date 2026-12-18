@@ -131,6 +131,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                   const Divider(height: 32),
+                  OutlinedButton.icon(
+                    onPressed: auth.isLoading
+                        ? null
+                        : () async {
+                            await ref
+                                .read(authProvider.notifier)
+                                .signInWithGoogle();
+                            if (context.mounted &&
+                                ref.read(authProvider).isAuthenticated) {
+                              context.go('/home');
+                            }
+                          },
+                    icon: const Icon(Icons.g_mobiledata, size: 24),
+                    label: const Text('Continue with Google'),
+                  ),
+                  const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: () {
                       ref.read(authProvider.notifier).continueAsGuest();
